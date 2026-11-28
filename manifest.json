@@ -1,0 +1,182 @@
+{
+  "manifestVersion": 2,
+  "id": "cot-prefix-guard",
+  "version": "0.1.0",
+  "displayName": "思维链前缀门禁",
+  "description": "在所有 Agent Session 中按模型白名单检查 Provider 原生 reasoning 开头；不符合规则时中止当前 Attempt，保留有限思维链并按配置重试。",
+  "author": "Loom Studio",
+  "tags": [
+    "agent",
+    "reasoning",
+    "guard"
+  ],
+  "engines": {
+    "studio": "^0.1.0"
+  },
+  "contributes": {
+    "settings": [
+      {
+        "id": "enabled",
+        "type": "boolean",
+        "label": "启用思维链前缀检查",
+        "description": "关闭后 Guard 对所有模型直接放行。",
+        "group": "启用与范围",
+        "suggestedOrder": 10,
+        "scope": "global",
+        "default": true
+      },
+      {
+        "id": "notificationsEnabled",
+        "type": "boolean",
+        "label": "发送拦截通知",
+        "description": "在发生思维链前缀拒绝、重试或最终终止时通过客户端模块发送站内通知。需要同时启用 client 模块并授予 ui.notify。",
+        "group": "启用与范围",
+        "suggestedOrder": 15,
+        "scope": "global",
+        "default": true
+      },
+      {
+        "id": "modelWhitelist",
+        "type": "multiline",
+        "label": "模型白名单",
+        "description": "每行一个 glob 模式，例如 deepseek-* 或 provider-id/model-id。匹配 providerProfileId、modelId 或 providerProfileId/modelId。为空时不检查任何模型。",
+        "group": "启用与范围",
+        "suggestedOrder": 20,
+        "scope": "global",
+        "default": "",
+        "placeholder": "deepseek-*\nprovider-id/*"
+      },
+      {
+        "id": "requiredPrefixes",
+        "type": "multiline",
+        "label": "合法思维链开头",
+        "description": "每行一个精确前缀，满足任意一行即通过。不会自动添加标签或补全内容。为空时不检查任何模型。",
+        "group": "匹配规则",
+        "suggestedOrder": 30,
+        "scope": "global",
+        "default": "",
+        "placeholder": "I will\n我正在专注任务"
+      },
+      {
+        "id": "ignoreLeadingWhitespace",
+        "type": "boolean",
+        "label": "忽略 reasoning 开头空白",
+        "description": "启用后比较前会同时去掉 reasoning 和配置前缀开头空白。",
+        "group": "匹配规则",
+        "suggestedOrder": 40,
+        "scope": "global",
+        "default": true
+      },
+      {
+        "id": "caseSensitive",
+        "type": "boolean",
+        "label": "区分大小写",
+        "description": "关闭后使用 Unicode 小写形式比较前缀。",
+        "group": "匹配规则",
+        "suggestedOrder": 50,
+        "scope": "global",
+        "default": true
+      },
+      {
+        "id": "retainedTokenLimit",
+        "type": "number",
+        "label": "保留思维链 token 上限",
+        "description": "格式失败时只保留已收到 reasoning 的前 N 个 token，并把该片段交给下一次请求。",
+        "group": "重试与保留",
+        "suggestedOrder": 60,
+        "scope": "global",
+        "default": 64,
+        "min": 1,
+        "max": 4096,
+        "step": 1
+      },
+      {
+        "id": "maxAttempts",
+        "type": "number",
+        "label": "最大 Attempt 数",
+        "description": "包含首次请求在内的总 Attempt 数。1 表示不重试，2 表示首次加一次重试。",
+        "group": "重试与保留",
+        "suggestedOrder": 70,
+        "scope": "global",
+        "default": 2,
+        "min": 1,
+        "max": 10,
+        "step": 1
+      },
+      {
+        "id": "decisionTimeoutMs",
+        "type": "number",
+        "label": "插件判定超时（毫秒）",
+        "description": "读取设置和计算 retained token 的上限；超时行为由插件错误策略决定或使用字符回退。",
+        "group": "重试与保留",
+        "suggestedOrder": 80,
+        "scope": "global",
+        "default": 5000,
+        "min": 100,
+        "max": 60000,
+        "step": 100
+      },
+      {
+        "id": "retryPrompt",
+        "type": "multiline",
+        "label": "重试系统提示词",
+        "description": "支持占位符 {{reason}}、{{attempt}}、{{prefixes}}。宿主会把保留片段回填为 assistant reasoning_content，并将本提示作为随后一条 system 消息。",
+        "group": "重试与保留",
+        "suggestedOrder": 90,
+        "scope": "global",
+        "default": "上一次回答的思维链开头不符合要求：{{reason}}\n\n请重新生成，并确保 reasoning 以以下任意前缀开头：\n{{prefixes}}",
+        "required": true
+      },
+      {
+        "id": "syntheticAssistantContent",
+        "type": "text",
+        "label": "重试 assistant content 兜底",
+        "description": "回填 retained reasoning 时 synthetic assistant 消息的 content。为空时发送空字符串；某些 Provider 要求非空 content 时可填写单个空格或说明性 sentinel。",
+        "group": "重试与保留",
+        "suggestedOrder": 100,
+        "scope": "global",
+        "default": "",
+        "maxLength": 2048,
+        "placeholder": "[reasoning terminated]"
+      },
+      {
+        "id": "internalErrorPolicy",
+        "type": "select",
+        "label": "插件内部错误策略",
+        "description": "配置加载成功后的异常数据或 Guard 内部错误策略；配置本身读取失败时固定跳过检查。默认跳过以优先保证会话可用性。",
+        "group": "错误处理",
+        "suggestedOrder": 110,
+        "scope": "global",
+        "default": "skip",
+        "options": [
+          {
+            "value": "skip",
+            "label": "跳过检查（accept）"
+          },
+          {
+            "value": "reject",
+            "label": "拒绝当前 Attempt"
+          }
+        ]
+      }
+    ]
+  },
+  "modules": [
+    {
+      "id": "server",
+      "runtime": "server",
+      "entry": "./server.js",
+      "capabilities": {
+        "agent.providerAttempts": true
+      }
+    },
+    {
+      "id": "client",
+      "runtime": "client",
+      "entry": "./client.js",
+      "capabilities": {
+        "ui.notify": true
+      }
+    }
+  ]
+}

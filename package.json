@@ -1,0 +1,14 @@
+{
+  "name": "loomstudio-cot-prefix-guard",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Loom Studio extension that validates provider-native reasoning prefixes and retries invalid attempts.",
+  "scripts": {
+    "check": "node --check server.js && node --test test/*.test.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=24.22.0"
+  }
+}
