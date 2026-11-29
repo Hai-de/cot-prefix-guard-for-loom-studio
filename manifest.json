@@ -23,7 +23,8 @@
         "group": "启用与范围",
         "suggestedOrder": 10,
         "scope": "global",
-        "default": true
+        "default": true,
+        "saveMode": "manual"
       },
       {
         "id": "notificationsEnabled",
@@ -33,7 +34,8 @@
         "group": "启用与范围",
         "suggestedOrder": 15,
         "scope": "global",
-        "default": true
+        "default": true,
+        "saveMode": "manual"
       },
       {
         "id": "modelWhitelist",
@@ -44,7 +46,8 @@
         "suggestedOrder": 20,
         "scope": "global",
         "default": "",
-        "placeholder": "deepseek-*\nprovider-id/*"
+        "placeholder": "deepseek-*\nprovider-id/*",
+        "saveMode": "manual"
       },
       {
         "id": "requiredPrefixes",
@@ -55,7 +58,8 @@
         "suggestedOrder": 30,
         "scope": "global",
         "default": "",
-        "placeholder": "I will\n我正在专注任务"
+        "placeholder": "I will\n我正在专注任务",
+        "saveMode": "manual"
       },
       {
         "id": "ignoreLeadingWhitespace",
@@ -65,7 +69,8 @@
         "group": "匹配规则",
         "suggestedOrder": 40,
         "scope": "global",
-        "default": true
+        "default": true,
+        "saveMode": "manual"
       },
       {
         "id": "caseSensitive",
@@ -75,7 +80,8 @@
         "group": "匹配规则",
         "suggestedOrder": 50,
         "scope": "global",
-        "default": true
+        "default": true,
+        "saveMode": "manual"
       },
       {
         "id": "retainedTokenLimit",
@@ -88,7 +94,8 @@
         "default": 64,
         "min": 1,
         "max": 4096,
-        "step": 1
+        "step": 1,
+        "saveMode": "manual"
       },
       {
         "id": "maxAttempts",
@@ -101,7 +108,8 @@
         "default": 2,
         "min": 1,
         "max": 10,
-        "step": 1
+        "step": 1,
+        "saveMode": "manual"
       },
       {
         "id": "decisionTimeoutMs",
@@ -114,18 +122,20 @@
         "default": 5000,
         "min": 100,
         "max": 60000,
-        "step": 100
+        "step": 100,
+        "saveMode": "manual"
       },
       {
         "id": "retryPrompt",
         "type": "multiline",
         "label": "重试系统提示词",
-        "description": "支持占位符 {{reason}}、{{attempt}}、{{prefixes}}。宿主会把保留片段回填为 assistant reasoning_content，并将本提示作为随后一条 system 消息。",
+        "description": "支持 {{reason}}、{{attempt}}、{{prefixes}}、{{prefixesNumbered}} 以及 0 起始的行索引：{{prefixes[0]}} 或 {{prefixes.0}}。宿主会把保留片段回填为 assistant reasoning_content，并将本提示作为随后一条 system 消息。",
         "group": "重试与保留",
         "suggestedOrder": 90,
         "scope": "global",
         "default": "上一次回答的思维链开头不符合要求：{{reason}}\n\n请重新生成，并确保 reasoning 以以下任意前缀开头：\n{{prefixes}}",
-        "required": true
+        "required": true,
+        "saveMode": "manual"
       },
       {
         "id": "syntheticAssistantContent",
@@ -137,7 +147,8 @@
         "scope": "global",
         "default": "",
         "maxLength": 2048,
-        "placeholder": "[reasoning terminated]"
+        "placeholder": "[reasoning terminated]",
+        "saveMode": "manual"
       },
       {
         "id": "internalErrorPolicy",
@@ -157,7 +168,8 @@
             "value": "reject",
             "label": "拒绝当前 Attempt"
           }
-        ]
+        ],
+        "saveMode": "manual"
       }
     ]
   },

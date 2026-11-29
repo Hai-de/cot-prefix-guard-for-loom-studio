@@ -348,7 +348,13 @@ async function truncateByTokens(ctx, text, limit, signal) {
 }
 
 function renderRetryPrompt(template, values) {
+  const indexed = /\{\{prefixes(?:\[(\d+)\]|\.(\d+))\}\}/gu
   return template
+    .replace(indexed, (placeholder, bracketIndex, dotIndex) => {
+      const index = Number(bracketIndex ?? dotIndex)
+      return values.prefixes[index] ?? placeholder
+    })
+    .replaceAll('{{prefixesNumbered}}', values.prefixes.map((prefix, index) => `${index}: ${prefix}`).join('\n'))
     .replaceAll('{{reason}}', values.reason)
     .replaceAll('{{attempt}}', String(values.attempt))
     .replaceAll('{{prefixes}}', values.prefixes.join('\n'))

@@ -62,6 +62,8 @@ I will
 
 ## 设置
 
+本插件所有设置项都使用手动保存：编辑后字段旁会出现“保存”按钮，点击后才写入，不会在输入过程中自动提交，也不会因自动保存刷新导致输入框失去焦点。
+
 扩展管理页的 Settings 页提供：
 
 - 启用/关闭检查；
@@ -79,9 +81,33 @@ I will
 
 重试提示词支持占位符：
 
-- `{{reason}}`
-- `{{attempt}}`
-- `{{prefixes}}`
+- `{{reason}}`：本次拒绝原因；
+- `{{attempt}}`：当前 Attempt 序号；
+- `{{prefixes}}`：全部合法前缀，按配置顺序换行；
+- `{{prefixesNumbered}}`：带 0 起始行号的全部前缀；
+- `{{prefixes[0]}}`：第一条合法前缀；
+- `{{prefixes[1]}}`：第二条合法前缀；
+- `{{prefixes.1}}` 是 `{{prefixes[1]}}` 的等价写法。
+
+行号从 0 开始，与配置中的行顺序一致。
+
+例如配置：
+
+```text
+requiredPrefixes:
+I will
+我正在专注任务
+```
+
+可以写：
+
+```text
+第一条合法开头是：{{prefixes[0]}}
+第二条合法开头是：{{prefixes[1]}}
+
+全部合法开头：
+{{prefixesNumbered}}
+```
 
 宿主的请求结构为：synthetic assistant 消息携带 retained `reasoning_content` 与 sentinel `content`，随后一条 system 消息携带重试提示词。
 

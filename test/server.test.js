@@ -114,6 +114,7 @@ test('manifest declares the global Provider Attempt Guard capability and setting
   assert.ok(manifest.contributes.settings.some(setting => setting.id === 'notificationsEnabled'))
   assert.equal(manifest.modules.find(module => module.id === 'client').capabilities['ui.notify'], true)
   assert.ok(manifest.contributes.settings.every(setting => (setting.scope ?? 'global') === 'global'))
+  assert.ok(manifest.contributes.settings.every(setting => setting.saveMode === 'manual'))
 })
 
 test('matches model whitelist patterns against profile, model and combined identity', () => {
@@ -165,6 +166,22 @@ test('returns the configured synthetic assistant content together with retained 
   assert.equal(reject.action, 'reject')
   assert.equal(reject.rejection.retainedReasoning, 'I c')
   assert.equal(reject.rejection.syntheticAssistantContent, ' ')
+})
+
+test('renders zero-based indexed and numbered prefix placeholders', async () => {
+  const harness = await createHarness({
+    modelWhitelist: '*',
+    requiredPrefixes: 'First\nSecond',
+    retryPrompt: 'zero={{prefixes[0]}} one={{prefixes.1}} numbered={{prefixesNumbered}}',
+    maxAttempts: 2,
+  })
+  const session = await harness.guard.create(harness.context({ delivery: 'complete' }))
+  const reject = await session.complete({ reasoning: 'Nope' })
+  assert.equal(reject.action, 'reject')
+  assert.match(reject.rejection.retrySystemPrompt, /zero=First/u)
+  assert.match(reject.rejection.retrySystemPrompt, /one=Second/u)
+  assert.match(reject.rejection.retrySystemPrompt, /0: First/u)
+  assert.match(reject.rejection.retrySystemPrompt, /1: Second/u)
 })
 
 test('does not ask for another retry when the total Attempt limit is reached', async () => {

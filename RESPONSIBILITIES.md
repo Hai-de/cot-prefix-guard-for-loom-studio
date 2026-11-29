@@ -11,6 +11,7 @@
 插件需要：
 
 - 提供合法的 Extension Package Manifest；
+- 所有设置项使用 `saveMode: "manual"`，让客户端设置表单仅在用户点击保存时提交；
 - 声明 Server Module capability `agent.providerAttempts`；
 - 使用全局安装，不使用 Timeline participation；
 - 在 Server Module 激活时通过 `ctx.agentAttempts.registerGuard()` 注册 Guard；
