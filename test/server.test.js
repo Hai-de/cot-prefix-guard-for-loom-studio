@@ -16,6 +16,7 @@ const DEFAULTS = {
   ignoreLeadingWhitespace: true,
   caseSensitive: true,
   retainedTokenLimit: 64,
+  minimumRetainedTokens: 64,
   maxAttempts: 2,
   decisionTimeoutMs: 5_000,
   retryPrompt: 'retry {{attempt}} due {{reason}} prefixes={{prefixes}}',
@@ -112,6 +113,7 @@ test('manifest declares the global Provider Attempt Guard capability and setting
   assert.ok(manifest.contributes.settings.some(setting => setting.id === 'maxAttempts'))
   assert.ok(manifest.contributes.settings.some(setting => setting.id === 'syntheticAssistantContent'))
   assert.ok(manifest.contributes.settings.some(setting => setting.id === 'notificationsEnabled'))
+  assert.ok(manifest.contributes.settings.some(setting => setting.id === 'minimumRetainedTokens' && setting.default === 64))
   assert.equal(manifest.modules.find(module => module.id === 'client').capabilities['ui.notify'], true)
   assert.ok(manifest.contributes.settings.every(setting => (setting.scope ?? 'global') === 'global'))
   assert.ok(manifest.contributes.settings.every(setting => setting.saveMode === 'manual'))
@@ -152,6 +154,59 @@ test('rejects an invalid streaming prefix, retains a token-limited slice and ren
   assert.equal(reject.rejection.retainedReasoning, 'I c')
   assert.match(reject.rejection.retrySystemPrompt, /retry 1/u)
   assert.match(reject.rejection.retrySystemPrompt, /I will/u)
+})
+
+test('defers a streaming mismatch until the minimum retained token count is collected', async () => {
+  const harness = await createHarness({
+    modelWhitelist: '*',
+    requiredPrefixes: 'I will',
+    retainedTokenLimit: 10,
+    minimumRetainedTokens: 5,
+    maxAttempts: 2,
+  })
+  const session = await harness.guard.create(harness.context({ delivery: 'stream' }))
+  assert.deepEqual(await session.observe({ type: 'reasoning-delta', reasoningId: 'r', delta: 'No' }), { action: 'continue' })
+  assert.deepEqual(await session.observe({ type: 'reasoning-delta', reasoningId: 'r', delta: 'pe' }), { action: 'continue' })
+  const reject = await session.observe({ type: 'reasoning-delta', reasoningId: 'r', delta: '!' })
+  assert.equal(reject.action, 'reject')
+  assert.equal(reject.rejection.retainedReasoning, 'Nope!')
+  assert.equal(reject.rejection.code, 'cot.prefix_mismatch')
+  const rejectionLog = harness.logs.find(item => item.event === 'cot-prefix-guard.rejected')
+  assert.equal(rejectionLog?.data?.deferredForMinimumTokens, true)
+  assert.equal(rejectionLog?.data?.minimumRetainedTokens, 5)
+  assert.equal(rejectionLog?.data?.observedEstimatedTokens, 5)
+})
+
+test('rejects with the evidence collected so far when the stream ends before the minimum token count', async () => {
+  const harness = await createHarness({
+    modelWhitelist: '*',
+    requiredPrefixes: 'I will',
+    retainedTokenLimit: 10,
+    minimumRetainedTokens: 5,
+  })
+  const session = await harness.guard.create(harness.context({ delivery: 'stream' }))
+  assert.deepEqual(await session.observe({ type: 'reasoning-delta', reasoningId: 'r', delta: 'No' }), { action: 'continue' })
+  const reject = await session.complete({ reasoning: '' })
+  assert.equal(reject.action, 'reject')
+  assert.equal(reject.rejection.retainedReasoning, 'No')
+  assert.equal(reject.rejection.code, 'cot.prefix_mismatch')
+})
+
+test('renders the remaining Attempt macro for the next retry', async () => {
+  const harness = await createHarness({
+    modelWhitelist: '*',
+    requiredPrefixes: 'I will',
+    minimumRetainedTokens: 0,
+    maxAttempts: 5,
+    retryPrompt: 'current={{attempt}} remaining={{remainingAttempts}}',
+  })
+  const session = await harness.guard.create(harness.context({ attempt: 2, delivery: 'stream' }))
+  const reject = await session.observe({ type: 'reasoning-delta', reasoningId: 'r', delta: 'Nope' })
+  assert.equal(reject.action, 'reject')
+  assert.match(reject.rejection.retrySystemPrompt, /current=2/u)
+  assert.match(reject.rejection.retrySystemPrompt, /remaining=3/u)
+  const rejectionLog = harness.logs.find(item => item.event === 'cot-prefix-guard.rejected')
+  assert.equal(rejectionLog?.data?.remainingAttempts, 3)
 })
 
 test('returns the configured synthetic assistant content together with retained reasoning', async () => {

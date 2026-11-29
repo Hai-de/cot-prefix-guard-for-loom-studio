@@ -98,6 +98,20 @@
         "saveMode": "manual"
       },
       {
+        "id": "minimumRetainedTokens",
+        "type": "number",
+        "label": "失败前最少收集 token 数",
+        "description": "检测到前缀不匹配后，继续收集 reasoning，至少达到该 token 数后再中止并重试。0 表示发现不匹配立即中止；最终保留量仍受 retainedTokenLimit 限制。",
+        "group": "重试与保留",
+        "suggestedOrder": 65,
+        "scope": "global",
+        "saveMode": "manual",
+        "default": 64,
+        "min": 0,
+        "max": 4096,
+        "step": 1
+      },
+      {
         "id": "maxAttempts",
         "type": "number",
         "label": "最大 Attempt 数",
@@ -129,7 +143,7 @@
         "id": "retryPrompt",
         "type": "multiline",
         "label": "重试系统提示词",
-        "description": "支持 {{reason}}、{{attempt}}、{{prefixes}}、{{prefixesNumbered}} 以及 0 起始的行索引：{{prefixes[0]}} 或 {{prefixes.0}}。宿主会把保留片段回填为 assistant reasoning_content，并将本提示作为随后一条 system 消息。",
+        "description": "支持 {{reason}}、{{attempt}}、{{remainingAttempts}}、{{prefixes}}、{{prefixesNumbered}} 以及 0 起始的行索引：{{prefixes[0]}} 或 {{prefixes.0}}。宿主会把保留片段回填为 assistant reasoning_content，并将本提示作为随后一条 system 消息。",
         "group": "重试与保留",
         "suggestedOrder": 90,
         "scope": "global",

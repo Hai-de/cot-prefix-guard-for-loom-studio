@@ -8,9 +8,9 @@ Loom Studio 的全局 Provider Attempt Guard 插件。它只检查 Provider 原�
 2. 流式 Attempt 收到 `reasoning-delta` 时进行增量字面前缀匹配；
 3. 完整模式 Attempt 在 Provider 返回后检查 reasoning 开头；
 4. 合法前缀最终匹配后立即放行；
-5. 明确不匹配时拒绝当前 Attempt；
+5. 明确不匹配时进入拒绝候选；若当前已观察 token 少于 `minimumRetainedTokens`，会继续收集 reasoning，达到阈值后再中止当前 Attempt；
 6. 若还有 Attempt 配额，使用配置的重试提示词重新请求；
-7. 只把已收到 reasoning 的前 N 个 token 作为 `retainedReasoning` 保存，并由宿主回填到下一请求的 synthetic assistant `reasoning_content`；
+7. 只把已收到 reasoning 的前 N 个 token（`retainedTokenLimit`）作为 `retainedReasoning` 保存，并由宿主回填到下一请求的 synthetic assistant `reasoning_content`；
 8. synthetic assistant 的 `content` 使用设置中的 sentinel；为空时发送空字符串；
 9. Attempt 配额耗尽时省略 `retrySystemPrompt`，当前 Run 以拒绝错误结束。
 
@@ -43,8 +43,25 @@ requiredPrefixes:
 I will
 我正在专注任务
 maxAttempts: 2
-retainedTokenLimit: 64
+retainedTokenLimit: 256
+minimumRetainedTokens: 64
 ```
+
+## 判定窗口与保留上限
+
+- `minimumRetainedTokens`：检测到前缀不匹配后，至少继续收集多少 reasoning token 再中止当前 Attempt。默认 `64`，设为 `0` 表示发现不匹配立即中止。
+- `retainedTokenLimit`：最终写入 Transcript 并回填到重试请求的最大 reasoning token 数。
+
+多级截断关系：
+
+```text
+Provider 已输出 reasoning
+  -> 至少收集到 minimumRetainedTokens（除非 Provider 提前结束）
+  -> 最多保留 retainedTokenLimit
+  -> 写入 synthetic assistant reasoning_content
+```
+
+`minimumRetainedTokens` 会被自动限制为不超过 `retainedTokenLimit`。增大最小收集量会让失败的 Attempt 多生成一些 reasoning，因此会增加延迟和 Provider 费用，尤其是在 `maxAttempts` 较大时。
 
 ## 合法前缀
 
@@ -73,6 +90,7 @@ I will
 - 是否忽略开头空白；
 - 是否区分大小写；
 - retained reasoning token 上限；
+- 判定失败后最少收集的 reasoning token 数；
 - 最大 Attempt 总数；
 - 插件判定超时；
 - synthetic assistant content sentinel；
@@ -83,6 +101,7 @@ I will
 
 - `{{reason}}`：本次拒绝原因；
 - `{{attempt}}`：当前 Attempt 序号；
+- `{{remainingAttempts}}`：当前 Attempt 失败后，剩余还可尝试的 Attempt 数，等于 `maxAttempts - attempt`；
 - `{{prefixes}}`：全部合法前缀，按配置顺序换行；
 - `{{prefixesNumbered}}`：带 0 起始行号的全部前缀；
 - `{{prefixes[0]}}`：第一条合法前缀；

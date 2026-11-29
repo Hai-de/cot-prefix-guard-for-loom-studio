@@ -9,6 +9,7 @@ const CONFIG_DEFAULTS = Object.freeze({
   ignoreLeadingWhitespace: true,
   caseSensitive: true,
   retainedTokenLimit: 64,
+  minimumRetainedTokens: 64,
   maxAttempts: 2,
   decisionTimeoutMs: 5_000,
   retryPrompt: '上一次回答的思维链开头不符合要求：{{reason}}\n\n请重新生成，并确保 reasoning 以以下任意前缀开头：\n{{prefixes}}',
@@ -20,6 +21,7 @@ const CONFIG_KEYS = Object.freeze(Object.keys(CONFIG_DEFAULTS))
 const CONFIG_LOAD_TIMEOUT_MS = 5_000
 const NUMERIC_LIMITS = Object.freeze({
   retainedTokenLimit: [1, 4_096],
+  minimumRetainedTokens: [0, 4_096],
   maxAttempts: [1, 10],
   decisionTimeoutMs: [100, 60_000],
 })
@@ -76,6 +78,7 @@ async function createGuardSession(ctx, context, warned, notify) {
   }
 
   const prefixes = parsePrefixes(config.requiredPrefixes)
+  const remainingAttempts = Math.max(0, config.maxAttempts - context.attempt)
   if (!prefixes.length) {
     warnOnce(ctx, warned, 'missing-prefixes',
       '思维链前缀门禁已匹配模型，但没有配置合法思维链开头；当前检查将跳过。',
@@ -95,20 +98,50 @@ async function createGuardSession(ctx, context, warned, notify) {
     maxAttempts: config.maxAttempts,
     delivery: context.delivery,
     prefixCount: prefixes.length,
+    retainedTokenLimit: config.retainedTokenLimit,
+    minimumRetainedTokens: config.minimumRetainedTokens,
+    remainingAttempts,
   })
 
   const matcher = createPrefixMatcher(prefixes, config)
   let observed = ''
   let accepted = false
+  let mismatch
+  let deferredForMinimumTokens = false
+  let observedTokenCount
 
   function decide(text) {
     return matcher(text)
   }
 
+  async function mismatchDecision() {
+    const code = 'cot.prefix_mismatch'
+    const message = 'reasoning 开头不符合配置的合法前缀。'
+    if (config.minimumRetainedTokens > 0) {
+      try {
+        const tokens = await withDeadline(
+          countTokens(ctx, observed, context.signal),
+          config.decisionTimeoutMs,
+          context.signal,
+        )
+        observedTokenCount = tokens
+        if (tokens < config.minimumRetainedTokens) {
+          deferredForMinimumTokens = true
+          return { action: 'continue' }
+        }
+      } catch (error) {
+        warnOnce(ctx, warned, 'minimum-token-check-failed',
+          '计算最小 retained token 数失败；立即拒绝当前 Attempt。',
+          'cot-prefix-guard.minimum_token_check_failed', { error: errorMessage(error) })
+      }
+    }
+    return rejection(observed, code, message, context.signal)
+  }
+
   async function rejection(text, code, message, signal) {
     const retainedReasoning = await retainReasoning(ctx, text, config, signal, warned)
     const retrySystemPrompt = context.attempt < config.maxAttempts
-      ? renderRetryPrompt(config.retryPrompt, { reason: message, attempt: context.attempt, prefixes })
+      ? renderRetryPrompt(config.retryPrompt, { reason: message, attempt: context.attempt, remainingAttempts, prefixes })
       : undefined
     const willRetry = Boolean(retrySystemPrompt)
     logExtension(ctx, 'warn', '思维链前缀检查拒绝当前 Attempt', 'cot-prefix-guard.rejected', {
@@ -119,9 +152,13 @@ async function createGuardSession(ctx, context, warned, notify) {
       providerStep: context.providerStep,
       attempt: context.attempt,
       maxAttempts: config.maxAttempts,
+      remainingAttempts,
       delivery: context.delivery,
       observedCharacters: Array.from(text).length,
       retainedCharacters: retainedReasoning ? Array.from(retainedReasoning).length : 0,
+      minimumRetainedTokens: config.minimumRetainedTokens,
+      ...(observedTokenCount === undefined ? {} : { observedEstimatedTokens: observedTokenCount }),
+      deferredForMinimumTokens,
       willRetry,
     })
     notify(config, {
@@ -182,15 +219,12 @@ async function createGuardSession(ctx, context, warned, notify) {
         if (!event || event.type !== 'reasoning-delta' || typeof event.delta !== 'string')
           throw new Error('Invalid reasoning-delta event')
         observed += event.delta
+        if (mismatch) return await mismatchDecision()
         const decision = decide(observed)
         if (decision === 'continue') return { action: 'continue' }
         if (decision === 'accept') return acceptedDecision()
-        return await rejection(
-          observed,
-          'cot.prefix_mismatch',
-          'reasoning 开头不符合配置的合法前缀。',
-          context.signal,
-        )
+        mismatch = { code: 'cot.prefix_mismatch' }
+        return await mismatchDecision()
       } catch (error) {
         return internalErrorDecision(error, 'observe')
       }
@@ -200,6 +234,14 @@ async function createGuardSession(ctx, context, warned, notify) {
       if (accepted) return { action: 'accept' }
       try {
         if (typeof reasoning === 'string' && reasoning.length) observed = reasoning
+        if (mismatch) {
+          return await rejection(
+            observed,
+            mismatch.code,
+            'reasoning 开头不符合配置的合法前缀。',
+            context.signal,
+          )
+        }
         if (!observed.trim()) {
           return await rejection(
             observed,
@@ -241,6 +283,11 @@ async function loadConfig(ctx, signal) {
 }
 
 function sanitizeConfig(raw) {
+  const retainedTokenLimit = numericValue(raw.retainedTokenLimit, CONFIG_DEFAULTS.retainedTokenLimit, NUMERIC_LIMITS.retainedTokenLimit)
+  const minimumRetainedTokens = Math.min(
+    retainedTokenLimit,
+    numericValue(raw.minimumRetainedTokens, CONFIG_DEFAULTS.minimumRetainedTokens, NUMERIC_LIMITS.minimumRetainedTokens),
+  )
   return {
     enabled: booleanValue(raw.enabled, CONFIG_DEFAULTS.enabled),
     notificationsEnabled: booleanValue(raw.notificationsEnabled, CONFIG_DEFAULTS.notificationsEnabled),
@@ -248,7 +295,8 @@ function sanitizeConfig(raw) {
     requiredPrefixes: stringValue(raw.requiredPrefixes, CONFIG_DEFAULTS.requiredPrefixes),
     ignoreLeadingWhitespace: booleanValue(raw.ignoreLeadingWhitespace, CONFIG_DEFAULTS.ignoreLeadingWhitespace),
     caseSensitive: booleanValue(raw.caseSensitive, CONFIG_DEFAULTS.caseSensitive),
-    retainedTokenLimit: numericValue(raw.retainedTokenLimit, CONFIG_DEFAULTS.retainedTokenLimit, NUMERIC_LIMITS.retainedTokenLimit),
+    retainedTokenLimit,
+    minimumRetainedTokens,
     maxAttempts: numericValue(raw.maxAttempts, CONFIG_DEFAULTS.maxAttempts, NUMERIC_LIMITS.maxAttempts),
     decisionTimeoutMs: numericValue(raw.decisionTimeoutMs, CONFIG_DEFAULTS.decisionTimeoutMs, NUMERIC_LIMITS.decisionTimeoutMs),
     retryPrompt: nonEmptyString(raw.retryPrompt) ?? CONFIG_DEFAULTS.retryPrompt,
@@ -321,26 +369,27 @@ async function retainReasoning(ctx, text, config, signal, warned) {
   } catch (error) {
     warnOnce(ctx, warned, 'retained-fallback',
       '计算 retained reasoning token 失败，使用字符回退并继续重试。',
-      { event: 'cot-prefix-guard.retained_fallback', error: errorMessage(error) })
+      'cot-prefix-guard.retained_fallback', { error: errorMessage(error) })
     return Array.from(text).slice(0, Math.max(1, config.retainedTokenLimit * 4)).join('')
   }
 }
 
+async function countTokens(ctx, text, signal) {
+  signal.throwIfAborted()
+  const result = await ctx.tokens.countText({ text })
+  if (!result || !Number.isSafeInteger(result.estimatedTokens) || result.estimatedTokens < 0)
+    throw new Error('Token counter returned an invalid count')
+  return result.estimatedTokens
+}
+
 async function truncateByTokens(ctx, text, limit, signal) {
-  const count = async value => {
-    signal.throwIfAborted()
-    const result = await ctx.tokens.countText({ text: value })
-    if (!result || !Number.isSafeInteger(result.estimatedTokens) || result.estimatedTokens < 0)
-      throw new Error('Token counter returned an invalid count')
-    return result.estimatedTokens
-  }
-  if (await count(text) <= limit) return text
+  if (await countTokens(ctx, text, signal) <= limit) return text
   const points = Array.from(text)
   let low = 0
   let high = points.length
   while (low < high) {
     const middle = Math.ceil((low + high) / 2)
-    const tokens = await count(points.slice(0, middle).join(''))
+    const tokens = await countTokens(ctx, points.slice(0, middle).join(''), signal)
     if (tokens <= limit) low = middle
     else high = middle - 1
   }
@@ -357,6 +406,7 @@ function renderRetryPrompt(template, values) {
     .replaceAll('{{prefixesNumbered}}', values.prefixes.map((prefix, index) => `${index}: ${prefix}`).join('\n'))
     .replaceAll('{{reason}}', values.reason)
     .replaceAll('{{attempt}}', String(values.attempt))
+    .replaceAll('{{remainingAttempts}}', String(values.remainingAttempts))
     .replaceAll('{{prefixes}}', values.prefixes.join('\n'))
     .trim()
 }

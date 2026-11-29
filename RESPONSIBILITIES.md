@@ -4,7 +4,7 @@
 
 通用 Runtime 只负责提供能力：把 Provider 原生透明 reasoning 交给 Guard、接受 `continue / accept / reject` 决策、中止当前 Attempt、执行重试并保存 Guard 明确提供的 retained reasoning。Runtime 不替插件决定规则、重试次数、超时、截断长度、异常策略或提示词内容。
 
-当前实现落点：`manifest.json`（capability 与设置声明）、`server.js`（Guard、匹配、token 截断、重试和错误策略）、`test/server.test.js`（本地规则与设置行为测试）。
+当前实现落点：`manifest.json`（capability 与设置声明）、`server.js`（Guard、匹配、最小收集窗口、token 截断、重试和错误策略）、`test/server.test.js`（本地规则与设置行为测试）。
 
 ## 1. 插件声明与注册
 
@@ -47,6 +47,7 @@
 插件负责决定：
 
 - retained reasoning 的最大 token 或字符数；
+- 检测到前缀不匹配后，继续等待/收集 reasoning 的最小 token 数；
 - 截断发生在哪个位置；
 - 是否需要补全闭合标签或其他包装；
 - 是否保留原始换行、空白和 Provider 返回的 reasoningId；
