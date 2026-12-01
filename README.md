@@ -1,5 +1,20 @@
 # 思维链前缀门禁
 
+> **项目状态：暂停更新（最终版本 0.1.1）**
+>
+> 本插件不再进行功能或兼容性更新；0.1.1 是最后一个发布版本。以下文档保留最终行为与验证边界。
+>
+> **运行所需 Loom Studio Git 版本**：宿主必须来自历史版本，并包含提交
+> [`aec36a9667d397a10e17a3d6f5c54d299cda8564`](https://github.com/The-LoomStudio/LoomStudio/commit/aec36a9667d397a10e17a3d6f5c54d299cda8564)
+> 或包含该提交的分支。该提交提供 Manifest capability `agent.providerAttempts` 与
+> `ctx.agentAttempts.registerGuard()`。
+>
+> 上游主线 `f97fb75e` 不包含该扩展点；当前 Loom Studio main/canary 已全面对齐该上游提交，
+> 因此本插件在主线上不能运行，仅作为暂停更新前的最终归档版本保留。
+>
+> 宿主缺少该扩展点时，本插件会在激活阶段明确失败。启用失败后的 desired state 回滚保护存在于
+> 历史归档提交 `51deca9f` 中，但不属于当前上游主线；不要在缺少扩展点的宿主上启用本插件。
+
 Loom Studio 的全局 Provider Attempt Guard 插件。它只检查 Provider 原生透明 reasoning 的开头，不解析 Assistant 正文中的推理标记。
 
 ## 工作方式
@@ -170,3 +185,12 @@ npm test
 ```
 
 插件是独立目录，可由 Loom Studio 以 dev-link / 全局扩展目录加载；宿主不会代为安装依赖或构建。
+
+
+## 最终版本说明
+
+- 最后版本：`0.1.1`。
+- 状态：暂停更新，不再提供后续功能、兼容性修复或新宿主适配。
+- 最低宿主 Git 版本：`aec36a9667d397a10e17a3d6f5c54d299cda8564`（Provider Attempt Guard 扩展点的历史提交）。
+- 历史验证版本：`51deca9f`（同时包含 `aec36a96` 扩展点与 `81e01e3d` 激活失败回滚修复）；当前上游主线不含这些提交。
+- 若宿主没有 `ctx.agentAttempts.registerGuard()`，插件拒绝激活；当前主线不提供该扩展点，因此默认无法启用。

@@ -1,9 +1,9 @@
 {
   "manifestVersion": 2,
   "id": "cot-prefix-guard",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "displayName": "思维链前缀门禁",
-  "description": "在所有 Agent Session 中按模型白名单检查 Provider 原生 reasoning 开头；不符合规则时中止当前 Attempt，保留有限思维链并按配置重试。",
+  "description": "【暂停更新 · 最终版 0.1.1】在所有 Agent Session 中按模型白名单检查 Provider 原生 reasoning 开头；不符合规则时中止当前 Attempt，保留有限思维链并按配置重试。运行需要包含 Git 提交 aec36a96 的历史 Loom Studio 版本；当前上游主线不提供 agent.providerAttempts，插件仅作为暂停更新前的归档保留，缺少扩展点时拒绝激活。",
   "author": "Loom Studio",
   "tags": [
     "agent",

@@ -6,6 +6,7 @@ import {
   createPrefixMatcher,
   modelWhitelisted,
   parsePrefixes,
+  REQUIRED_STUDIO_GIT_COMMIT,
 } from '../server.js'
 
 const DEFAULTS = {
@@ -44,7 +45,7 @@ async function createHarness(overrides = {}) {
   const ctx = {
     extension: {
       packageId: 'cot-prefix-guard', moduleId: 'server', instanceId: 'test-instance',
-      runtime: 'server', version: '0.1.0', displayName: 'Test', directory: '/tmp/test',
+      runtime: 'server', version: '0.1.1', displayName: 'Test', directory: '/tmp/test',
     },
     storage: {
       configs: {
@@ -102,9 +103,15 @@ async function createHarness(overrides = {}) {
   }
 }
 
+test('refuses activation when the host lacks the Provider Attempt Guard extension point', async () => {
+  await assert.rejects(activate({}), new RegExp(REQUIRED_STUDIO_GIT_COMMIT, 'u'))
+  await assert.rejects(activate({ agentAttempts: {} }), /agent\.providerAttempts/u)
+})
+
 test('manifest declares the global Provider Attempt Guard capability and settings', async () => {
   const manifest = JSON.parse(await readFile(new URL('../manifest.json', import.meta.url), 'utf8'))
   assert.equal(manifest.id, 'cot-prefix-guard')
+  assert.equal(manifest.version, '0.1.1')
   assert.equal(manifest.modules[0].runtime, 'server')
   assert.equal(manifest.modules[0].capabilities['agent.providerAttempts'], true)
   assert.ok(manifest.contributes.settings.some(setting => setting.id === 'modelWhitelist'))

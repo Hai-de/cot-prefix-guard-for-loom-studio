@@ -1,5 +1,6 @@
 const GUARD_ID_SUFFIX = 'reasoning-prefix'
 const NOTIFICATION_KEY = 'runtimeNotification'
+export const REQUIRED_STUDIO_GIT_COMMIT = 'aec36a9667d397a10e17a3d6f5c54d299cda8564'
 
 const CONFIG_DEFAULTS = Object.freeze({
   enabled: true,
@@ -27,6 +28,9 @@ const NUMERIC_LIMITS = Object.freeze({
 })
 
 export async function activate(ctx) {
+  if (!ctx.agentAttempts || typeof ctx.agentAttempts.registerGuard !== 'function') {
+    throw new Error(`思维链前缀门禁需要 Loom Studio Git ${REQUIRED_STUDIO_GIT_COMMIT} 或更新版本；当前宿主缺少 agent.providerAttempts 扩展点，插件拒绝启用。`)
+  }
   const warned = new Set()
   const guardId = `${ctx.extension.packageId}/${GUARD_ID_SUFFIX}`
   const notify = createNotifier(ctx)

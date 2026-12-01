@@ -1,6 +1,6 @@
 # `cot-prefix-guard` 插件职责
 
-状态：初版已实现。本文记录插件在通用 Provider Attempt Guard 扩展点之上承担的策略、实现和验证责任。
+状态：最终版本 0.1.1，暂停更新。本文记录插件在通用 Provider Attempt Guard 扩展点之上承担的策略、实现和验证责任；不再承诺后续兼容性更新。
 
 通用 Runtime 只负责提供能力：把 Provider 原生透明 reasoning 交给 Guard、接受 `continue / accept / reject` 决策、中止当前 Attempt、执行重试并保存 Guard 明确提供的 retained reasoning。Runtime 不替插件决定规则、重试次数、超时、截断长度、异常策略或提示词内容。
 
